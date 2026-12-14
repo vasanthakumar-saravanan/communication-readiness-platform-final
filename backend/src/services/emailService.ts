@@ -135,10 +135,9 @@ export interface StaffWelcomeEmailOptions {
   to: string;
   name: string;
   role: string;
-  password: string;
+  resetLink: string;
   createdBy: string;
   collegeName?: string;
-  loginUrl?: string;
 }
 
 export async function sendStaffWelcomeEmail(opts: StaffWelcomeEmailOptions): Promise<void> {
@@ -146,8 +145,6 @@ export async function sendStaffWelcomeEmail(opts: StaffWelcomeEmailOptions): Pro
     .replace(/_/g, ' ')
     .toLowerCase()
     .replace(/\b\w/g, (c) => c.toUpperCase());
-
-  const loginUrl = opts.loginUrl || `${env.APP_URL}/login`;
 
   const html = `
 <!DOCTYPE html>
@@ -163,22 +160,17 @@ export async function sendStaffWelcomeEmail(opts: StaffWelcomeEmailOptions): Pro
     <p style="color: #374151; font-size: 15px; line-height: 1.6;">Hi <strong>${escapeHtml(String(opts.name))}</strong>,</p>
     <p style="color: #374151; font-size: 15px; line-height: 1.6;">
       <strong>${escapeHtml(String(opts.createdBy))}</strong> has set up a <strong>${escapeHtml(roleName)}</strong> account for you on ${env.APP_NAME}${opts.collegeName ? ` for <strong>${escapeHtml(String(opts.collegeName))}</strong>` : ''}.
-      Use the credentials below to sign in:
+    </p>
+
+    <p style="color: #374151; font-size: 15px; line-height: 1.6;">
+      To secure your account, please set your password by clicking the button below:
     </p>
 
     <div style="background: #f3f4f6; border-radius: 8px; padding: 20px; margin: 24px 0;">
       <table style="width: 100%; border-collapse: collapse; font-size: 14px;">
         <tr>
-          <td style="color: #6b7280; padding: 6px 0; width: 100px;">Login Portal</td>
-          <td style="color: #111827; font-weight: 500;"><a href="${escapeHtml(loginUrl)}" style="color: #2563eb; text-decoration: underline;">${escapeHtml(loginUrl)}</a></td>
-        </tr>
-        <tr>
-          <td style="color: #6b7280; padding: 6px 0;">Username / Email</td>
+          <td style="color: #6b7280; padding: 6px 0; width: 100px;">Email</td>
           <td style="color: #111827; font-weight: 600; font-family: monospace;">${escapeHtml(String(opts.to))}</td>
-        </tr>
-        <tr>
-          <td style="color: #6b7280; padding: 6px 0;">Temporary Password</td>
-          <td style="color: #111827; font-weight: 700; font-family: monospace; font-size: 15px; letter-spacing: 0.5px;">${escapeHtml(String(opts.password))}</td>
         </tr>
         <tr>
           <td style="color: #6b7280; padding: 6px 0;">Assigned Role</td>
@@ -188,14 +180,19 @@ export async function sendStaffWelcomeEmail(opts: StaffWelcomeEmailOptions): Pro
     </div>
 
     <div style="text-align: center; margin: 28px 0;">
-      <a href="${escapeHtml(loginUrl)}" style="background: #2563eb; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">
-        Sign In to Portal &rarr;
+      <a href="${escapeHtml(String(opts.resetLink))}" style="background: #2563eb; color: white; padding: 12px 28px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; display: inline-block;">
+        Set Your Password &rarr;
       </a>
     </div>
 
-    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px 16px; margin-bottom: 24px;">
+    <p style="color: #6b7280; font-size: 13px; line-height: 1.5; text-align: center;">
+      Or copy and paste this link into your browser:<br>
+      <a href="${escapeHtml(String(opts.resetLink))}" style="color: #2563eb; word-break: break-all;">${escapeHtml(String(opts.resetLink))}</a>
+    </p>
+
+    <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px 16px; margin: 24px 0;">
       <p style="margin: 0; font-size: 13px; color: #92400e;">
-        <strong>Security Tip:</strong> Please change your temporary password immediately upon signing in.
+        <strong>Security Notice:</strong> This password setup link is valid for 7 days and can only be used once. If you did not expect this invitation, please contact your administrator.
       </p>
     </div>
 
@@ -206,7 +203,7 @@ export async function sendStaffWelcomeEmail(opts: StaffWelcomeEmailOptions): Pro
 </body>
 </html>`;
 
-  await dispatchEmail(opts.to, `Your ${env.APP_NAME} account credentials`, html);
+  await dispatchEmail(opts.to, `Set up your ${env.APP_NAME} account password`, html);
 }
 
 export interface InviteEmailOptions {

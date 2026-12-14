@@ -57,10 +57,3 @@ export const closeTopModal = (): boolean => {
   }
   return false;
 };
-
-/**
- * Clear the modal stack (e.g., during full view resets or session terminations).
- */
-export const clearAllModals = (): void => {
-  modalStack.length = 0;
-};

@@ -1,14 +1,21 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { db } from '../shared/db/pool';
 import { AppError } from '../shared/errors/AppError';
 import { sendSuccess, sendError } from '../shared/helpers/response';
 import { AuthRequest } from '../middleware/authenticate';
 import { requireRole } from '../middleware/authorize';
 import { sendStaffWelcomeEmail } from '../services/emailService';
+import { env } from '../config/env';
 
 export const collegeRouter = Router();
+
+// Generate secure random password for new accounts
+function generateSecurePassword(): string {
+  return crypto.randomBytes(16).toString('base64url');
+}
 
 async function resolveCollegeId(collegeId?: string | string[]): Promise<string> {
   const rawId = Array.isArray(collegeId) ? collegeId[0] : (collegeId || '');
@@ -134,7 +141,8 @@ collegeRouter.post(
 
       // If admin email provided, create user and staff record
       if (assignedAdminEmail) {
-        const passwordHash = await bcrypt.hash('welcome@2026', 10);
+        const tempPassword = generateSecurePassword();
+        const passwordHash = await bcrypt.hash(tempPassword, 10);
 
         // Create user if doesn't exist
         const { rows: userRows } = await db.query(
@@ -171,11 +179,24 @@ collegeRouter.post(
           [userRows[0].id, collegeId, department.id]
         ).catch(() => {});
 
+        // Generate password reset token
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const resetTokenHash = await bcrypt.hash(resetToken, 10);
+        await db.query(
+          `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+           VALUES ($1, $2, now() + interval '7 days')
+           ON CONFLICT (user_id) DO UPDATE
+           SET code_hash = $2, expires_at = now() + interval '7 days'`,
+          [userRows[0].id, resetTokenHash]
+        ).catch(() => {});
+
+        const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(assignedAdminEmail.toLowerCase().trim())}`;
+
         sendStaffWelcomeEmail({
           to: assignedAdminEmail.toLowerCase().trim(),
           name: assignedAdminName || `${name} Admin`,
           role: 'DEPARTMENT_ADMIN',
-          password: 'welcome@2026',
+          resetLink,
           createdBy: (req as AuthRequest).user?.name || 'Administrator',
         }).catch((err) => console.error('[college.routes] Failed to send dept admin welcome email:', err));
       }
@@ -232,7 +253,8 @@ collegeRouter.patch(
       }
 
       if (parsed.data.assignedAdminEmail && parsed.data.assignedAdminEmail.trim()) {
-        const passwordHash = await bcrypt.hash('welcome@2026', 10);
+        const tempPassword = generateSecurePassword();
+        const passwordHash = await bcrypt.hash(tempPassword, 10);
         const resolvedCollegeId = await resolveCollegeId(collegeId);
         const adminEmail = parsed.data.assignedAdminEmail.toLowerCase().trim();
         const adminName = parsed.data.assignedAdminName || `${parsed.data.name || 'Department'} Admin`;
@@ -269,11 +291,24 @@ collegeRouter.patch(
           [userRows[0].id, resolvedCollegeId, deptId]
         ).catch(() => {});
 
+        // Generate password reset token
+        const resetToken = crypto.randomBytes(32).toString('hex');
+        const resetTokenHash = await bcrypt.hash(resetToken, 10);
+        await db.query(
+          `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+           VALUES ($1, $2, now() + interval '7 days')
+           ON CONFLICT (user_id) DO UPDATE
+           SET code_hash = $2, expires_at = now() + interval '7 days'`,
+          [userRows[0].id, resetTokenHash]
+        ).catch(() => {});
+
+        const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(adminEmail)}`;
+
         sendStaffWelcomeEmail({
           to: adminEmail,
           name: adminName,
           role: 'DEPARTMENT_ADMIN',
-          password: 'welcome@2026',
+          resetLink,
           createdBy: (req as AuthRequest).user?.name || 'Administrator',
         }).catch((err) => console.error('[college.routes] Failed to send updated dept admin welcome email:', err));
       }
@@ -545,7 +580,8 @@ collegeRouter.post(
 
       // If program admin email provided, create user and role assignment
       if (assignedAdminEmail) {
-        const passwordHash = await bcrypt.hash('welcome@2026', 10);
+        const tempPassword = generateSecurePassword();
+        const passwordHash = await bcrypt.hash(tempPassword, 10);
         const { rows: userRows } = await db.query(
           `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
            VALUES ($1, $2, $3, 'PROGRAM_ADMIN', 'ACTIVE', $4)
@@ -564,15 +600,28 @@ collegeRouter.post(
              ON CONFLICT DO NOTHING`,
             [userRows[0].id, collegeId, program.id]
           ).catch(() => {});
-        }
 
-        sendStaffWelcomeEmail({
-          to: assignedAdminEmail.toLowerCase().trim(),
-          name: assignedAdminName || `${name} Admin`,
-          role: 'PROGRAM_ADMIN',
-          password: 'welcome@2026',
-          createdBy: (req as AuthRequest).user?.name || 'Administrator',
-        }).catch((err) => console.error('[college.routes] Failed to send program admin welcome email:', err));
+          // Generate password reset token
+          const resetToken = crypto.randomBytes(32).toString('hex');
+          const resetTokenHash = await bcrypt.hash(resetToken, 10);
+          await db.query(
+            `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+             VALUES ($1, $2, now() + interval '7 days')
+             ON CONFLICT (user_id) DO UPDATE
+             SET code_hash = $2, expires_at = now() + interval '7 days'`,
+            [userRows[0].id, resetTokenHash]
+          ).catch(() => {});
+
+          const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(assignedAdminEmail.toLowerCase().trim())}`;
+
+          sendStaffWelcomeEmail({
+            to: assignedAdminEmail.toLowerCase().trim(),
+            name: assignedAdminName || `${name} Admin`,
+            role: 'PROGRAM_ADMIN',
+            resetLink,
+            createdBy: (req as AuthRequest).user?.name || 'Administrator',
+          }).catch((err) => console.error('[college.routes] Failed to send program admin welcome email:', err));
+        }
       }
 
       sendSuccess(res, program, 201);
@@ -630,7 +679,8 @@ collegeRouter.patch(
       }
 
       if (assignedAdminEmail && assignedAdminEmail.trim()) {
-        const passwordHash = await bcrypt.hash('welcome@2026', 10);
+        const tempPassword = generateSecurePassword();
+        const passwordHash = await bcrypt.hash(tempPassword, 10);
         const { rows: userRows } = await db.query(
           `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
            VALUES ($1, $2, $3, 'PROGRAM_ADMIN', 'ACTIVE', $4)
@@ -649,15 +699,28 @@ collegeRouter.patch(
              ON CONFLICT DO NOTHING`,
             [userRows[0].id, collegeId, progId]
           ).catch(() => {});
-        }
 
-        sendStaffWelcomeEmail({
-          to: assignedAdminEmail.toLowerCase().trim(),
-          name: assignedAdminName || `${name || 'Program'} Admin`,
-          role: 'PROGRAM_ADMIN',
-          password: 'welcome@2026',
-          createdBy: (req as AuthRequest).user?.name || 'Administrator',
-        }).catch((err) => console.error('[college.routes] Failed to send updated program admin welcome email:', err));
+          // Generate password reset token
+          const resetToken = crypto.randomBytes(32).toString('hex');
+          const resetTokenHash = await bcrypt.hash(resetToken, 10);
+          await db.query(
+            `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+             VALUES ($1, $2, now() + interval '7 days')
+             ON CONFLICT (user_id) DO UPDATE
+             SET code_hash = $2, expires_at = now() + interval '7 days'`,
+            [userRows[0].id, resetTokenHash]
+          ).catch(() => {});
+
+          const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(assignedAdminEmail.toLowerCase().trim())}`;
+
+          sendStaffWelcomeEmail({
+            to: assignedAdminEmail.toLowerCase().trim(),
+            name: assignedAdminName || `${name || 'Program'} Admin`,
+            role: 'PROGRAM_ADMIN',
+            resetLink,
+            createdBy: (req as AuthRequest).user?.name || 'Administrator',
+          }).catch((err) => console.error('[college.routes] Failed to send updated program admin welcome email:', err));
+        }
       }
 
       const { rows } = await db.query(
@@ -843,11 +906,12 @@ collegeRouter.post(
       }
 
       // Create user account
-      const passwordHash = await bcrypt.hash('welcome@2026', 10);
+      const tempPassword = generateSecurePassword();
+      const passwordHash = await bcrypt.hash(tempPassword, 10);
       const { rows: userRows } = await db.query(
         `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
          VALUES ($1, $2, $3, 'COUNSELLOR', 'ACTIVE', $4)
-         ON CONFLICT (email) DO UPDATE SET 
+         ON CONFLICT (email) DO UPDATE SET
            role = CASE WHEN identity.users.role IN ('PLATFORM_OWNER', 'SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'PROGRAM_ADMIN') THEN identity.users.role ELSE 'COUNSELLOR' END,
            name = COALESCE(identity.users.name, EXCLUDED.name),
            institution_id = COALESCE(identity.users.institution_id, EXCLUDED.institution_id)
@@ -865,25 +929,28 @@ collegeRouter.post(
         [userRows[0].id, collegeId, department, name, email, staffId || null, designation, token]
       );
 
-      const reqHost = req.get('host');
-      const reqProtocol = req.headers['x-forwarded-proto'] || req.protocol || 'http';
-      const origin = req.headers.origin || (req.headers.referer ? new URL(req.headers.referer as string).origin : undefined);
-      const hostUrl = reqHost ? `${reqProtocol}://${reqHost}` : undefined;
-      const baseUrl = (process.env.APP_URL && !process.env.APP_URL.includes('localhost')) 
-        ? process.env.APP_URL 
-        : (origin || hostUrl || process.env.APP_URL || 'http://52.66.240.211');
-      const activationLink = `${baseUrl.replace(/\/+$/, '')}/?activateToken=${token}&email=${encodeURIComponent(email)}`;
+      // Generate password reset token
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      const resetTokenHash = await bcrypt.hash(resetToken, 10);
+      await db.query(
+        `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+         VALUES ($1, $2, now() + interval '7 days')
+         ON CONFLICT (user_id) DO UPDATE
+         SET code_hash = $2, expires_at = now() + interval '7 days'`,
+        [userRows[0].id, resetTokenHash]
+      ).catch(() => {});
+
+      const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
 
       sendStaffWelcomeEmail({
         to: email,
         name,
         role: designation || 'COUNSELLOR',
-        password: 'welcome@2026',
+        resetLink,
         createdBy: (req as AuthRequest).user?.name || 'Administrator',
-        loginUrl: activationLink,
       }).catch((err) => console.error('[college.routes] Failed to send staff welcome email:', err));
 
-      sendSuccess(res, { staff: rows[0], activationLink }, 201);
+      sendSuccess(res, { staff: rows[0], resetLink }, 201);
     } catch (err) {
       sendError(res, err);
     }
@@ -927,11 +994,12 @@ collegeRouter.post(
         }
 
         try {
-          const passwordHash = await bcrypt.hash('welcome@2026', 10);
+          const tempPassword = generateSecurePassword();
+          const passwordHash = await bcrypt.hash(tempPassword, 10);
           const { rows: userRows } = await db.query(
             `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
              VALUES ($1, $2, $3, 'COUNSELLOR', 'ACTIVE', $4)
-             ON CONFLICT (email) DO UPDATE SET 
+             ON CONFLICT (email) DO UPDATE SET
                role = CASE WHEN identity.users.role IN ('PLATFORM_OWNER', 'SUPER_ADMIN', 'DEPARTMENT_ADMIN', 'PROGRAM_ADMIN') THEN identity.users.role ELSE 'COUNSELLOR' END,
                name = COALESCE(identity.users.name, EXCLUDED.name),
                institution_id = COALESCE(identity.users.institution_id, EXCLUDED.institution_id)
@@ -950,11 +1018,24 @@ collegeRouter.post(
 
           createdStaff.push(rows[0]);
 
+          // Generate password reset token
+          const resetToken = crypto.randomBytes(32).toString('hex');
+          const resetTokenHash = await bcrypt.hash(resetToken, 10);
+          await db.query(
+            `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+             VALUES ($1, $2, now() + interval '7 days')
+             ON CONFLICT (user_id) DO UPDATE
+             SET code_hash = $2, expires_at = now() + interval '7 days'`,
+            [userRows[0].id, resetTokenHash]
+          ).catch(() => {});
+
+          const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(email.toLowerCase())}`;
+
           sendStaffWelcomeEmail({
             to: email.toLowerCase(),
             name,
             role: designation || 'COUNSELLOR',
-            password: 'welcome@2026',
+            resetLink,
             createdBy: (req as AuthRequest).user?.name || 'Administrator',
           }).catch((err) => console.error('[college.routes] Bulk staff email failed for ' + email + ':', err));
         } catch (err) {

@@ -1,14 +1,21 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { db } from '../shared/db/pool';
 import { AppError } from '../shared/errors/AppError';
 import { sendSuccess, sendError } from '../shared/helpers/response';
 import { AuthRequest } from '../middleware/authenticate';
 import { requireRole } from '../middleware/authorize';
 import { sendStaffWelcomeEmail } from '../services/emailService';
+import { env } from '../config/env';
 
 export const studentBatchRouter = Router();
+
+// Generate secure random password for new accounts
+function generateSecurePassword(): string {
+  return crypto.randomBytes(16).toString('base64url');
+}
 
 async function resolveCollegeId(collegeId?: string | string[]): Promise<string> {
   const rawId = Array.isArray(collegeId) ? collegeId[0] : (collegeId || '');
@@ -193,7 +200,8 @@ studentBatchRouter.post(
 
         try {
           // Create or update user
-          const passwordHash = await bcrypt.hash('student123', 10);
+          const tempPassword = generateSecurePassword();
+          const passwordHash = await bcrypt.hash(tempPassword, 10);
           const { rows: userRows } = await db.query(
             `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
              VALUES ($1, $2, $3, 'STUDENT', 'ACTIVE', $4)
@@ -292,11 +300,24 @@ studentBatchRouter.post(
             batchYear,
           });
 
+          // Generate password reset token
+          const resetToken = crypto.randomBytes(32).toString('hex');
+          const resetTokenHash = await bcrypt.hash(resetToken, 10);
+          await db.query(
+            `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+             VALUES ($1, $2, now() + interval '7 days')
+             ON CONFLICT (user_id) DO UPDATE
+             SET code_hash = $2, expires_at = now() + interval '7 days'`,
+            [userRows[0].id, resetTokenHash]
+          ).catch(() => {});
+
+          const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(email.toLowerCase().trim())}`;
+
           sendStaffWelcomeEmail({
             to: email.toLowerCase().trim(),
             name: name.trim(),
             role: 'STUDENT',
-            password: 'welcome@2026',
+            resetLink,
             createdBy: (req as AuthRequest).user?.name || 'Administrator',
           }).catch((err) => console.error('[studentBatch] Email failed for student ' + email + ':', err));
         } catch (err) {
@@ -476,7 +497,8 @@ studentBatchRouter.post(
       }
 
       // Create or update user
-      const passwordHash = await bcrypt.hash(password || 'welcome@2026', 10);
+      const tempPassword = password || generateSecurePassword();
+      const passwordHash = await bcrypt.hash(tempPassword, 10);
       const { rows: userRows } = await db.query(
         `INSERT INTO identity.users (name, email, password_hash, role, status, institution_id)
          VALUES ($1, $2, $3, 'STUDENT', 'ACTIVE', $4)
@@ -572,11 +594,24 @@ studentBatchRouter.post(
         [userRows[0].id, collegeId, programId, batchId]
       ).catch(() => {});
 
+      // Generate password reset token
+      const resetToken = crypto.randomBytes(32).toString('hex');
+      const resetTokenHash = await bcrypt.hash(resetToken, 10);
+      await db.query(
+        `INSERT INTO identity.password_resets (user_id, code_hash, expires_at)
+         VALUES ($1, $2, now() + interval '7 days')
+         ON CONFLICT (user_id) DO UPDATE
+         SET code_hash = $2, expires_at = now() + interval '7 days'`,
+        [userRows[0].id, resetTokenHash]
+      ).catch(() => {});
+
+      const resetLink = `${env.APP_URL}/set-password?token=${resetToken}&email=${encodeURIComponent(email)}`;
+
       sendStaffWelcomeEmail({
         to: email,
         name,
         role: 'STUDENT',
-        password: password || 'welcome@2026',
+        resetLink,
         createdBy: (req as AuthRequest).user?.name || 'Administrator',
       }).catch((err) => console.error('[studentBatch] Email failed for single student ' + email + ':', err));
 

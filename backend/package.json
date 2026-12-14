@@ -13,6 +13,7 @@
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
     "create-owner": "tsx src/database/create-platform-owner.ts",
+    "create-test-user": "tsx src/database/create-test-user.ts",
     "restore-coins": "tsx src/database/restore-coins.ts",
     "import:college": "tsx src/database/import-college.ts"
   },

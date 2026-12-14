@@ -1,4 +1,4 @@
-import { StudentProfile, CriteriaTask, TrainerTenure, InterviewAssignment, QuestionTurn, DynamicProgram } from '../types';
+import { StudentProfile, CriteriaTask, QuestionTurn } from '../types';
 
 export const INITIAL_CRITERIA_TASKS: CriteriaTask[] = [];
 
@@ -153,18 +153,6 @@ export const LISTENING_PASSAGES = [
 
 export const LISTENING_PASSAGE = LISTENING_PASSAGES[0];
 
-export const MOCK_TRAINER_TENURES: TrainerTenure[] = [];
-
-export const MOCK_ASSIGNMENTS: InterviewAssignment[] = [];
-
-export const MOCK_MENTEES_LIST: any[] = [];
-
-export const MOCK_COLLEGES: any[] = [];
-
-export const MOCK_DYNAMIC_DEPARTMENTS: any[] = [];
-
-export const MOCK_DYNAMIC_PROGRAMS: DynamicProgram[] = [];
-
 export const ADMIN_PERMISSION_LABELS: Record<string, { label: string; desc: string }> = {
   'CAN_VIEW_STUDENT_PROGRESS': {
     label: 'View Students’ Progress',
@@ -183,7 +171,3 @@ export const ADMIN_PERMISSION_LABELS: Record<string, { label: string; desc: stri
     desc: 'Enroll students, assign tracks/programs, and verify placement checklist.'
   }
 };
-
-export const MOCK_DEPARTMENT_CLASSES: any[] = [];
-
-export const MOCK_DEPARTMENT_STAFF: any[] = [];
