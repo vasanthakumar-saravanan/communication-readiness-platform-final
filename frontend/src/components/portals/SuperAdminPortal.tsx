@@ -2949,3 +2949,5 @@ export const SuperAdminPortal: React.FC = () => {
     </div>
   );
 };
+
+export default SuperAdminPortal;

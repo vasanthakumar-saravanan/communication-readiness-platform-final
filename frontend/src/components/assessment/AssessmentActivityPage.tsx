@@ -281,3 +281,5 @@ export const AssessmentActivityPage: React.FC = () => {
     </div>
   );
 };
+
+export default AssessmentActivityPage;

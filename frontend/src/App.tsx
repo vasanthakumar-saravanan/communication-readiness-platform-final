@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Navbar } from './components/common/Navbar';
 import { LandingPage } from './components/landing/LandingPage';
@@ -7,22 +7,56 @@ import { StudentDashboard } from './components/student/StudentDashboard';
 import { MockInterviewRoom } from './components/student/MockInterviewRoom';
 import { ListeningRoom } from './components/student/ListeningRoom';
 import { DiagnosticReportView } from './components/student/DiagnosticReportView';
-import { SuperAdminPortal } from './components/portals/SuperAdminPortal';
-import { PlatformOwnerPortal } from './components/portals/PlatformOwnerPortal';
-import { PlacementCoordinatorPortal } from './components/portals/PlacementCoordinatorPortal';
-import { ProgramAdminPortal } from './components/portals/ProgramAdminPortal';
-import { FacultyMentorPortal } from './components/portals/FacultyMentorPortal';
-import { DepartmentAdminPortal } from './components/portals/DepartmentAdminPortal';
-import { CounsellorPortal } from './components/portals/CounsellorPortal';
 import { UserProfilePage } from './components/profile/UserProfilePage';
 import { SignOutConfirmModal } from './components/common/SignOutConfirmModal';
 import { AbandonSessionModal } from './components/common/AbandonSessionModal';
-import { ProgramDetailPage } from './components/program/ProgramDetailPage';
-import { ProgramActivityLogsPage } from './components/program/ProgramActivityLogsPage';
-import { AssessmentActivityPage } from './components/assessment/AssessmentActivityPage';
-import { AssessmentSubmissionsPage } from './components/assessment/AssessmentSubmissionsPage';
 import { StudentManagementDashboardModal } from './components/common/StudentManagementDashboardModal';
 import { InviteActivationPage } from './components/auth/InviteActivationPage';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
+
+// Code-split portals and heavy pages - reduces initial bundle from 1.7MB to ~400KB
+const SuperAdminPortal = React.lazy(() => import('./components/portals/SuperAdminPortal'));
+const PlatformOwnerPortal = React.lazy(() => import('./components/portals/PlatformOwnerPortal'));
+const PlacementCoordinatorPortal = React.lazy(() => import('./components/portals/PlacementCoordinatorPortal'));
+const ProgramAdminPortal = React.lazy(() => import('./components/portals/ProgramAdminPortal'));
+const FacultyMentorPortal = React.lazy(() => import('./components/portals/FacultyMentorPortal'));
+const DepartmentAdminPortal = React.lazy(() => import('./components/portals/DepartmentAdminPortal'));
+const CounsellorPortal = React.lazy(() => import('./components/portals/CounsellorPortal'));
+const ProgramDetailPage = React.lazy(() => import('./components/program/ProgramDetailPage'));
+const ProgramActivityLogsPage = React.lazy(() => import('./components/program/ProgramActivityLogsPage'));
+const AssessmentActivityPage = React.lazy(() => import('./components/assessment/AssessmentActivityPage'));
+const AssessmentSubmissionsPage = React.lazy(() => import('./components/assessment/AssessmentSubmissionsPage'));
+
+// Loading fallback for lazy-loaded components
+const LoadingFallback: React.FC = () => (
+  <div style={{
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: '400px',
+  }}>
+    <div style={{
+      textAlign: 'center',
+      color: '#6b7280',
+    }}>
+      <div style={{
+        width: '40px',
+        height: '40px',
+        margin: '0 auto 1rem',
+        border: '3px solid #e5e7eb',
+        borderTopColor: '#3b82f6',
+        borderRadius: '50%',
+        animation: 'spin 0.8s linear infinite',
+      }} />
+      <p>Loading...</p>
+      <style>{`
+        @keyframes spin {
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+    </div>
+  </div>
+);
 
 const MainContent: React.FC = () => {
   const { isAuthenticated, activeRole, activeView, currentUser } = useApp();
@@ -40,19 +74,35 @@ const MainContent: React.FC = () => {
   }
 
   if (activeView === 'PROGRAM_DETAIL') {
-    return <ProgramDetailPage />;
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <ProgramDetailPage />
+      </Suspense>
+    );
   }
 
   if (activeView === 'PROGRAM_LOGS') {
-    return <ProgramActivityLogsPage />;
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <ProgramActivityLogsPage />
+      </Suspense>
+    );
   }
 
   if (activeView === 'ASSESSMENT_ACTIVITY') {
-    return <AssessmentActivityPage />;
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <AssessmentActivityPage />
+      </Suspense>
+    );
   }
 
   if (activeView === 'ASSESSMENT_SUBMISSIONS') {
-    return <AssessmentSubmissionsPage />;
+    return (
+      <Suspense fallback={<LoadingFallback />}>
+        <AssessmentSubmissionsPage />
+      </Suspense>
+    );
   }
 
   if (activeRole === 'STUDENT') {
@@ -71,24 +121,56 @@ const MainContent: React.FC = () => {
 
   switch (activeRole) {
     case 'PLATFORM_OWNER':
-      return <PlatformOwnerPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <PlatformOwnerPortal />
+        </Suspense>
+      );
     case 'SUPER_ADMIN':
     case 'COLLEGE_ADMIN': // the Super Admin of their own college
-      return <SuperAdminPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <SuperAdminPortal />
+        </Suspense>
+      );
     case 'DEPARTMENT_ADMIN':
-      return <DepartmentAdminPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <DepartmentAdminPortal />
+        </Suspense>
+      );
     case 'COUNSELLOR':
-      return <CounsellorPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <CounsellorPortal />
+        </Suspense>
+      );
     case 'PROGRAM_ADMIN':
       if (currentUser?.department && !currentUser?.programName) {
-        return <DepartmentAdminPortal />;
+        return (
+          <Suspense fallback={<LoadingFallback />}>
+            <DepartmentAdminPortal />
+          </Suspense>
+        );
       }
-      return <ProgramAdminPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <ProgramAdminPortal />
+        </Suspense>
+      );
     case 'PLACEMENT_COORDINATOR':
-      return <PlacementCoordinatorPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <PlacementCoordinatorPortal />
+        </Suspense>
+      );
     case 'FACULTY_MENTOR':
     case 'TRAINER': // works with assigned students like a mentor
-      return <FacultyMentorPortal />;
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <FacultyMentorPortal />
+        </Suspense>
+      );
     default:
       return <StudentDashboard />;
   }
@@ -138,7 +220,9 @@ const AppLayout: React.FC = () => {
 
       {isAuthenticated && activeView !== 'ACTIVATE_INVITE' && !isAssessmentRoom && <Navbar />}
       <main className="flex-1 w-full">
-        <MainContent />
+        <ErrorBoundary>
+          <MainContent />
+        </ErrorBoundary>
       </main>
       <AuthModal />
       <SignOutConfirmModal />

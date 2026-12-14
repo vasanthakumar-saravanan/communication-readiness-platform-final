@@ -294,3 +294,5 @@ export const ProgramActivityLogsPage: React.FC = () => {
     </div>
   );
 };
+
+export default ProgramActivityLogsPage;

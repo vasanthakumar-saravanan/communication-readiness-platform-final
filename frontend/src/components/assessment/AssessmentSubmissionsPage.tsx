@@ -384,3 +384,5 @@ export const AssessmentSubmissionsPage: React.FC = () => {
     </div>
   );
 };
+
+export default AssessmentSubmissionsPage;

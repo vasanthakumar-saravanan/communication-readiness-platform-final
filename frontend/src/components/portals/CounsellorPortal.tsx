@@ -643,3 +643,5 @@ export const CounsellorPortal: React.FC = () => {
     </div>
   );
 };
+
+export default CounsellorPortal;

@@ -1066,3 +1066,5 @@ Dr. M. Soundararajan,soundar.m@college.edu,Professor,IT-FAC-017`;
     </div>
   );
 };
+
+export default DepartmentAdminPortal;

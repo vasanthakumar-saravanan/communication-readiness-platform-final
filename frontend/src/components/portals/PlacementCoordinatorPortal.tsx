@@ -358,3 +358,5 @@ export const PlacementCoordinatorPortal: React.FC = () => {
     </div>
   );
 };
+
+export default PlacementCoordinatorPortal;

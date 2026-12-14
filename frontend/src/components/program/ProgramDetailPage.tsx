@@ -266,3 +266,5 @@ export const ProgramDetailPage: React.FC = () => {
     </div>
   );
 };
+
+export default ProgramDetailPage;

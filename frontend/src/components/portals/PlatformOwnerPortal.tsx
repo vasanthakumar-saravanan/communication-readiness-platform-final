@@ -1008,3 +1008,5 @@ export const PlatformOwnerPortal: React.FC = () => {
     </div>
   );
 };
+
+export default PlatformOwnerPortal;
