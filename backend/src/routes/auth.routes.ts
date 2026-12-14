@@ -93,6 +93,19 @@ async function independentBatch(client: PoolClient): Promise<BatchPlacement> {
 }
 
 authRouter.post('/register', async (req: Request, res: Response): Promise<void> => {
+  const ip = req.ip ?? 'unknown';
+
+  // Rate limit: Check if IP is locked
+  const lockSeconds = lockedForSeconds(ip, 'register');
+  if (lockSeconds > 0) {
+    sendError(res, new AppError(
+      429,
+      `Too many registration attempts. Try again in ${Math.ceil(lockSeconds / 60)} minutes.`,
+      'TOO_MANY_ATTEMPTS'
+    ));
+    return;
+  }
+
   const parsed = registerSchema.safeParse(req.body);
   if (!parsed.success) {
     sendError(res, new AppError(422, firstIssue(parsed.error), 'VALIDATION_ERROR'));
@@ -145,6 +158,9 @@ authRouter.post('/register', async (req: Request, res: Response): Promise<void> 
       const payload: UserRegisteredPayload = { userId, studentId, email, name };
       eventBus.emit(Events.USER_REGISTERED, payload);
 
+      // Record this registration attempt for rate limiting
+      recordFailure(ip, 'register');
+
       sendSuccess(res, { token, user: { id: userId, name, email, role: 'STUDENT' }, studentId }, 201);
     } catch (innerErr) {
       await client.query('ROLLBACK');
@@ -180,6 +196,19 @@ const registerCandidateSchema = z.object({
 });
 
 authRouter.post('/register-candidate', async (req: Request, res: Response): Promise<void> => {
+  const ip = req.ip ?? 'unknown';
+
+  // Rate limit: Check if IP is locked
+  const lockSeconds = lockedForSeconds(ip, 'register');
+  if (lockSeconds > 0) {
+    sendError(res, new AppError(
+      429,
+      `Too many registration attempts. Try again in ${Math.ceil(lockSeconds / 60)} minutes.`,
+      'TOO_MANY_ATTEMPTS'
+    ));
+    return;
+  }
+
   const parsed = registerCandidateSchema.safeParse(req.body);
   if (!parsed.success) {
     const detail = parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(', ');
@@ -286,10 +315,9 @@ authRouter.post('/register-candidate', async (req: Request, res: Response): Prom
     // 7. Ensure student record exists in org.students with 5 coins/credits
     const actualRoll = rollNumber || `22CS${Math.floor(1000 + Math.random() * 9000)}`;
     const { rows: studentRows } = await client.query<{ id: string }>(
-      `INSERT INTO org.students (user_id, program_id, batch_id, roll_number, department, batch_year, track, coins, overall_readiness)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 5, 75)
-       ON CONFLICT (user_id) DO UPDATE SET
-         coins = COALESCE(org.students.coins, 5)
+      `INSERT INTO org.students (user_id, program_id, batch_id, roll_number, department, batch_year, track, overall_readiness)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 75)
+       ON CONFLICT (user_id) DO NOTHING
        RETURNING id`,
       [user.id, progId, batchId, actualRoll, department, batchYear, track]
     );
@@ -315,6 +343,9 @@ authRouter.post('/register-candidate', async (req: Request, res: Response): Prom
     ).catch(() => {});
 
     await client.query('COMMIT');
+
+    // Record this registration attempt for rate limiting
+    recordFailure(ip, 'register');
 
     // Registration is strictly for registering — candidate must now sign in through login modal
     sendSuccess(res, {
@@ -345,6 +376,19 @@ const registerInstitutionSchema = z.object({
 });
 
 authRouter.post('/register-institution', async (req: Request, res: Response): Promise<void> => {
+  const ip = req.ip ?? 'unknown';
+
+  // Rate limit: Check if IP is locked
+  const lockSeconds = lockedForSeconds(ip, 'register');
+  if (lockSeconds > 0) {
+    sendError(res, new AppError(
+      429,
+      `Too many registration attempts. Try again in ${Math.ceil(lockSeconds / 60)} minutes.`,
+      'TOO_MANY_ATTEMPTS'
+    ));
+    return;
+  }
+
   const parsed = registerInstitutionSchema.safeParse(req.body);
   if (!parsed.success) {
     const detail = parsed.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(', ');
@@ -423,6 +467,9 @@ authRouter.post('/register-institution', async (req: Request, res: Response): Pr
     };
     const token = signToken(authUser);
 
+    // Record this registration attempt for rate limiting
+    recordFailure(ip, 'register');
+
     sendSuccess(res, {
       college: {
         id: instRow.id,
@@ -469,7 +516,9 @@ authRouter.post('/login', async (req: Request, res: Response): Promise<void> => 
   const ip = req.ip ?? 'unknown';
 
   try {
-    const lockSeconds = lockedForSeconds(ip, email);
+    // Check rate limit for this IP + email combination
+    const loginKey = `${ip}|${email}`;
+    const lockSeconds = lockedForSeconds(loginKey, 'login');
     if (lockSeconds > 0) {
       throw new AppError(429, `Too many failed attempts. Try again in ${Math.ceil(lockSeconds / 60)} minute(s).`, 'TOO_MANY_ATTEMPTS');
     }
@@ -527,10 +576,10 @@ authRouter.post('/login', async (req: Request, res: Response): Promise<void> => 
     const hashToCheck = rows.length > 0 ? rows[0].password_hash : DUMMY_HASH;
     const passwordMatch = await bcrypt.compare(password, hashToCheck);
     if (rows.length === 0 || !passwordMatch) {
-      recordFailure(ip, email);
+      recordFailure(loginKey, 'login');
       throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
     }
-    clearFailures(ip, email);
+    clearFailures(loginKey, 'login');
 
     const row = rows[0];
     const blocked = accountBlock(row.status, row.is_active);
@@ -709,7 +758,8 @@ authRouter.post('/reset-password', async (req: Request, res: Response): Promise<
     } finally {
       client.release();
     }
-    clearFailures(req.ip ?? 'unknown', email);
+    const resetIp = req.ip ?? 'unknown';
+    clearFailures(`${resetIp}|${email}`, 'login');
     sendSuccess(res, { message: 'Your password has been changed. Sign in with the new password.' });
   } catch (err) {
     sendError(res, err);
@@ -735,6 +785,77 @@ authRouter.post('/logout-all', authenticate, async (req: AuthRequest, res: Respo
       [req.user!.id]
     );
     sendSuccess(res, { message: 'Signed out on all devices' });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// ── POST /api/auth/set-password ────────────────────────────────────────────────
+// Token-based password reset for new accounts or password reset links
+// Works with tokens generated during account creation
+
+const setPasswordSchema = z.object({
+  token: z.string().trim().min(32, 'Invalid reset token'),
+  email: z.string().trim().email('Enter a valid email address').transform(s => s.toLowerCase()),
+  newPassword: z.string().min(8, 'Password must be at least 8 characters'),
+});
+
+authRouter.post('/set-password', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const parsed = setPasswordSchema.safeParse(req.body);
+    if (!parsed.success) throw new AppError(422, firstIssue(parsed.error), 'VALIDATION_ERROR');
+    const { token, email, newPassword } = parsed.data;
+
+    // Find user and their active reset token
+    const { rows: users } = await db.query<{ id: string; status: string; is_active: boolean }>(
+      'SELECT id, status, is_active FROM identity.users WHERE email = $1', [email]
+    );
+    if (users.length === 0) {
+      throw new AppError(400, 'Invalid or expired password setup link', 'INVALID_TOKEN');
+    }
+    const user = users[0];
+    const blocked = accountBlock(user.status, user.is_active);
+    if (blocked) throw blocked;
+
+    // Check for valid reset token
+    const { rows: resets } = await db.query<{ id: string; code_hash: string }>(
+      `SELECT id, code_hash FROM identity.password_resets
+       WHERE user_id = $1 AND used_at IS NULL AND expires_at > now()
+       ORDER BY created_at DESC LIMIT 1`,
+      [user.id]
+    );
+    if (resets.length === 0) {
+      throw new AppError(400, 'This password setup link has expired or been used. Please request a new one.', 'EXPIRED_TOKEN');
+    }
+
+    // Verify token
+    const isValid = await bcrypt.compare(token, resets[0].code_hash);
+    if (!isValid) {
+      throw new AppError(400, 'Invalid password setup link', 'INVALID_TOKEN');
+    }
+
+    // Update password
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    const client = await db.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        'UPDATE identity.users SET password_hash = $1, updated_at = now() WHERE id = $2',
+        [passwordHash, user.id]
+      );
+      await client.query(
+        'UPDATE identity.password_resets SET used_at = now() WHERE id = $1',
+        [resets[0].id]
+      );
+      await client.query('COMMIT');
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    sendSuccess(res, { message: 'Password set successfully. You can now sign in with your new password.' });
   } catch (err) {
     sendError(res, err);
   }

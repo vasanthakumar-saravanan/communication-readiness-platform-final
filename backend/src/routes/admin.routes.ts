@@ -516,7 +516,6 @@ adminRouter.get(
           COALESCE(s.recent_reports, '[]'::jsonb) AS "recentReports",
           COALESCE(s.overall_readiness, 75) AS score,
           COALESCE(s.overall_readiness, 75) AS "overallReadiness",
-          COALESCE(s.coins, 5) AS coins,
           CASE
             WHEN COALESCE(s.overall_readiness, 0) >= 80 THEN 'PLACEMENT_READY'
             WHEN COALESCE(s.overall_readiness, 0) >= 65 THEN 'ON_TRACK'
@@ -569,8 +568,7 @@ adminRouter.get(
           s.resume_data AS resume,
           COALESCE(s.criteria_tasks, '[]'::jsonb) AS "criteriaTasks",
           COALESCE(s.recent_reports, '[]'::jsonb) AS "recentReports",
-          COALESCE(s.overall_readiness, 75) AS score,
-          COALESCE(s.coins, 5) AS coins
+          COALESCE(s.overall_readiness, 75) AS score
         FROM org.students s
         JOIN identity.users u ON u.id = s.user_id
         ORDER BY s.created_at DESC`

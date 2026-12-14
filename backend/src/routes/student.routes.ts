@@ -63,7 +63,6 @@ async function fetchStudentProfile(identifier: string) {
       COALESCE(s.recent_reports, '[]'::jsonb) AS "recentReports",
       COALESCE(s.overall_readiness, 75) AS "overallReadiness",
       COALESCE(s.overall_readiness, 75) AS score,
-      COALESCE(s.coins, 5) AS coins,
       s.created_at AS "createdAt"
     FROM org.students s
     JOIN identity.users u ON u.id = s.user_id
@@ -508,10 +507,7 @@ studentRouter.all(
         stuUpdates.push(`overall_readiness = $${pIdx++}`);
         stuValues.push(b.overallReadiness ?? b.score);
       }
-      if (b.coins !== undefined) {
-        stuUpdates.push(`coins = $${pIdx++}`);
-        stuValues.push(b.coins);
-      }
+      // Coins are managed via coinService/setCoins, not direct DB updates
       if (b.rollNumber !== undefined) {
         stuUpdates.push(`roll_number = $${pIdx++}`);
         stuValues.push(b.rollNumber.toUpperCase());
