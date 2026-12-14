@@ -26,7 +26,7 @@ const JWT_SECRET = 'dev-secret-change-in-production-min-32-chars';
 
 // Set env so the module reads the same secret
 process.env.JWT_SECRET = JWT_SECRET;
-process.env.DATABASE_URL = 'postgresql://tamildev:123_TamiL_321@127.0.0.1:5422/comm_readiness';
+process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgresql://testuser:testpass@127.0.0.1:5432/comm_readiness_test';
 
 function makeToken(overrides: Partial<{
   id: string; email: string; role: string; name: string;

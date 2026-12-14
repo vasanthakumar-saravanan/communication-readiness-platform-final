@@ -4,10 +4,11 @@
  * before the module is first imported by a test.
  */
 
-// Allow override via actual environment; fall back to the dev DB.
+// Allow override via actual environment; fall back to test DB with generic credentials
 process.env.DATABASE_URL =
+  process.env.TEST_DATABASE_URL ??
   process.env.DATABASE_URL ??
-  'postgresql://tamildev:123_TamiL_321@127.0.0.1:5422/comm_readiness';
+  'postgresql://testuser:testpass@127.0.0.1:5432/comm_readiness_test';
 
 // Ensure JWT_SECRET meets the 32-char minimum required by env.ts
 process.env.JWT_SECRET =
