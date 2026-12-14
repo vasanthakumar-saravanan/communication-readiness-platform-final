@@ -57,13 +57,18 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 // ── Helper: look up student org context ──────────────────────────────────────
 
 async function getStudentContext(studentId: string): Promise<StudentContext> {
-  const { rows } = await db.query<StudentContext>(
-    `SELECT s.id, s.program_id, s.batch_id, s.subdivision_id
-     FROM org.students s WHERE s.id = $1`,
-    [studentId]
-  );
-  if (rows.length === 0) throw new AppError(404, 'Student not found', 'NOT_FOUND');
-  return rows[0];
+  try {
+    const { rows } = await db.query<StudentContext>(
+      `SELECT s.id, s.program_id, s.batch_id, s.subdivision_id
+       FROM org.students s WHERE s.id = $1`,
+      [studentId]
+    );
+    if (rows.length === 0) throw new AppError(404, 'Student not found', 'NOT_FOUND');
+    return rows[0];
+  } catch (err) {
+    console.error('[getStudentContext] Database query failed', { studentId, error: err });
+    throw err instanceof AppError ? err : new AppError(500, 'Failed to load student context', 'DB_ERROR');
+  }
 }
 
 // ── POST /api/interview/sessions — Start a live voice interview ──────────────

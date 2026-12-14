@@ -115,10 +115,22 @@ authRouter.post('/register', async (req: Request, res: Response): Promise<void> 
 
   const client = await db.connect();
   try {
-    const passwordHash = await bcrypt.hash(password, 10);
-
     await client.query('BEGIN');
     try {
+      // Advisory lock on email hash to prevent concurrent registrations with same email
+      await client.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [email.toLowerCase()]);
+
+      // Check for existing user AFTER acquiring lock
+      const { rows: existing } = await client.query(
+        `SELECT id FROM identity.users WHERE LOWER(email) = LOWER($1)`,
+        [email]
+      );
+      if (existing.length > 0) {
+        throw new AppError(409, 'Email already registered', 'DUPLICATE_EMAIL');
+      }
+
+      const passwordHash = await bcrypt.hash(password, 10);
+
       let placement: BatchPlacement;
       if (batchId) {
         const { rows: batchRows } = await client.query<BatchPlacement>(
