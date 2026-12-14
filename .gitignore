@@ -47,6 +47,9 @@ AGENTS.md
 DEVELOPMENT.md
 ROADMAP.md
 
+# Audit reports (timestamped, regenerated per session)
+AUDIT_REPORT_*.md
+
 # Local archives
 *.zip
 

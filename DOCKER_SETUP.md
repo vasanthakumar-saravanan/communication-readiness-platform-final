@@ -26,17 +26,22 @@ The platform consists of 5 services:
    cd communication-readiness-platform-final
    ```
 
-2. **Ensure backend/.env exists with required variables:**
+2. **Create backend/.env with required variables:**
    ```bash
-   # backend/.env should contain:
-   # - JWT_SECRET
+   cp backend/.env.example backend/.env
+   # Edit backend/.env and set:
+   # - JWT_SECRET (generate with: openssl rand -hex 32)
    # - LLM_PROVIDER, LLM_API_KEY, LLM_MODEL
    # - AI_INTERNAL_KEY
-   # etc.
+   # - POSTGRES_PASSWORD (required for Docker Compose)
    ```
 
 3. **Build and start all services:**
    ```bash
+   # Development (with defaults and exposed ports)
+   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+   
+   # Production (requires POSTGRES_PASSWORD in .env, ports on 127.0.0.1 only)
    docker compose up -d --build
    ```
 
@@ -59,37 +64,56 @@ The platform consists of 5 services:
 
 ## Configuration
 
+### Security Best Practices ⚠️
+
+**Production Security:**
+- ✅ No hardcoded passwords in docker-compose.yml
+- ✅ Database ports bound to 127.0.0.1 only (not 0.0.0.0)
+- ✅ Passwords injected via environment variables
+- ✅ Development overrides separated into docker-compose.dev.yml
+
+**NEVER commit:**
+- Real passwords to git
+- Production `.env` files
+- Database credentials in compose files
+
 ### Environment Variables
 
-**Backend** uses two environment files:
-- `backend/.env` - Main configuration (secrets, keys, etc.) - **NOT committed**
-- `backend/.env.docker` - Docker overrides (service names) - **Committed**
-
-The `.env.docker` file overrides localhost addresses with Docker service names:
+**Required in backend/.env for Docker Compose:**
 ```bash
-DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/comm_readiness
-AI_SERVICE_URL=http://ai-service:8000
-REDIS_URL=redis://redis:6379
+# PostgreSQL credentials (REQUIRED)
+POSTGRES_DB=comm_readiness
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=<your-secure-password-here>
+
+# Application secrets
+JWT_SECRET=<generate-with-openssl-rand-hex-32>
+AI_INTERNAL_KEY=<shared-secret>
+LLM_PROVIDER=anthropic
+LLM_API_KEY=<your-api-key>
+LLM_MODEL=claude-sonnet-4-5
 ```
 
-**AI Service** gets configuration via environment variables in docker-compose.yml:
-```yaml
-environment:
-  - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/comm_readiness
-  - REDIS_URL=redis://redis:6379
-```
+**How it works:**
+- `docker-compose.yml` references `${POSTGRES_PASSWORD}` without defaults
+- Values are read from `backend/.env` automatically
+- Docker Compose substitutes variables at runtime
+- Database URLs are constructed using these variables
 
 ### Port Mappings
 
-| Service | Host Port | Container Port | Notes |
-|---------|-----------|----------------|-------|
-| Frontend | 3000 | 80 | Nginx serves React SPA |
-| Backend | 5000 | 5000 | Express API |
-| AI Service | 8000 | 8000 | FastAPI |
-| PostgreSQL | 5432 | 5432 | Direct access for migrations |
-| Redis | 6380 | 6379 | Changed to avoid conflicts |
+| Service | Host Port | Container Port | Binding | Notes |
+|---------|-----------|----------------|---------|-------|
+| Frontend | 3000 | 80 | 0.0.0.0 | Nginx serves React SPA |
+| Backend | 5000 | 5000 | 0.0.0.0 | Express API |
+| AI Service | 8000 | 8000 | 0.0.0.0 | FastAPI |
+| PostgreSQL | 5432 | 5432 | 127.0.0.1 | ⚠️ Localhost only (security) |
+| Redis | 6380 | 6379 | 127.0.0.1 | ⚠️ Localhost only (security) |
 
-**Note:** Redis uses port 6380 on host to avoid conflicts with other Redis instances.
+**Security Notes:**
+- PostgreSQL and Redis are bound to `127.0.0.1` only (not accessible from network)
+- Use `docker-compose.dev.yml` override to expose on `0.0.0.0` for development
+- In production, remove port mappings entirely (services communicate via internal Docker network)
 
 ## Service Dependencies
 

@@ -1,0 +1,28 @@
+# Development overrides for docker-compose.yml
+# Usage: docker compose -f docker-compose.yml -f docker-compose.dev.yml up
+
+services:
+  postgres:
+    environment:
+      # Development defaults - DO NOT use in production
+      POSTGRES_PASSWORD: postgres123
+    ports:
+      # Expose on all interfaces for development
+      - "5432:5432"
+
+  redis:
+    ports:
+      # Expose on all interfaces for development
+      - "6380:6379"
+
+  backend:
+    # Hot reload for development (optional)
+    volumes:
+      - ./backend/src:/app/src
+    # Override with dev command if needed
+    # command: npm run dev
+
+  frontend:
+    # Hot reload for development (optional)
+    volumes:
+      - ./frontend/src:/app/src

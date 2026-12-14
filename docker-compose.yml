@@ -5,15 +5,16 @@ services:
     container_name: communication_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: comm_readiness
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: ${POSTGRES_DB:-comm_readiness}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    # Ports restricted to localhost only - remove entirely in production
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -23,8 +24,9 @@ services:
     container_name: communication_redis
     restart: unless-stopped
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+    # Ports restricted to localhost only - remove entirely in production
     ports:
-      - "6380:6379"
+      - "127.0.0.1:6380:6379"
     volumes:
       - redis_data:/data
     healthcheck:
@@ -39,9 +41,13 @@ services:
       dockerfile: Dockerfile
     container_name: communication_backend
     restart: unless-stopped
+    environment:
+      # Docker networking overrides
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-comm_readiness}
+      - AI_SERVICE_URL=http://ai-service:8000
+      - REDIS_URL=redis://redis:6379
     env_file:
       - ./backend/.env
-      - ./backend/.env.docker
     ports:
       - "5000:5000"
     depends_on:
@@ -57,7 +63,7 @@ services:
     container_name: communication_ai_service
     restart: unless-stopped
     environment:
-      - DATABASE_URL=postgresql://postgres:postgres123@postgres:5432/comm_readiness
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-comm_readiness}
       - REDIS_URL=redis://redis:6379
     ports:
       - "8000:8000"
