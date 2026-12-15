@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { VoiceOrb } from './VoiceOrb';
+import { TestingSidebar } from './TestingSidebar';
 import { QuestionTurn } from '../../types';
-import { 
-  AudioRecorder, 
-  transcribeWithWhisper, 
+import {
+  AudioRecorder,
+  transcribeWithWhisper,
   hasWhisperApiKey,
   getOpenAITTSVoice,
   synthesizeSpeechWithOpenAI,
@@ -70,6 +71,10 @@ export const MockInterviewRoom: React.FC = () => {
     requestExitAssessment
   } = useApp();
 
+  // Sandbox mode detection
+  const isSandboxMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('sandbox') === 'true';
+  const SANDBOX_DURATION = 180; // 3 minutes in sandbox mode
+
   const [hasSessionStarted, setHasSessionStarted] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [reconnectAttempt, setReconnectAttempt] = useState<{ current: number; max: number } | null>(null);
@@ -87,7 +92,20 @@ export const MockInterviewRoom: React.FC = () => {
   const [isFullscreen, setIsFullscreen] = useState(() => {
     return typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false;
   });
-  const [sessionTimeLeft, setSessionTimeLeft] = useState<number>(1500); // 25 minutes limit
+  const [sessionTimeLeft, setSessionTimeLeft] = useState<number>(isSandboxMode ? SANDBOX_DURATION : 1500); // 3 min sandbox, 25 min normal
+
+  // Testing sidebar state
+  const [testingSidebarOpen, setTestingSidebarOpen] = useState(isSandboxMode);
+  const [turnHistory, setTurnHistory] = useState<Array<{
+    turnIndex: number;
+    questionText: string;
+    candidateAnswer: string;
+    technicalScore?: number;
+    communicationScore?: number;
+    wpm?: number;
+    fillerWordCount?: number;
+    timestamp: Date;
+  }>>([]);
   const [showWhisperModal, setShowWhisperModal] = useState(false);
   const [hasWhisperKey, setHasWhisperKey] = useState(() => hasWhisperApiKey());
   const [selectedVoice, setSelectedVoice] = useState<OpenAITTSVoice>(() => getOpenAITTSVoice());
@@ -316,6 +334,21 @@ export const MockInterviewRoom: React.FC = () => {
           fillerCount: result.audioMetrics?.fillerCount,
           keyPointsMissed: result.keyPoints?.missed,
         });
+
+        // Update testing sidebar turn history (sandbox mode)
+        if (isSandboxMode) {
+          setTurnHistory(prev => [...prev, {
+            turnIndex: interviewState.turnIndex,
+            questionText: currentQ?.questionText || 'Question',
+            candidateAnswer: result.transcript,
+            technicalScore: result.technicalScore,
+            communicationScore: result.communicationScore,
+            wpm: result.audioMetrics?.paceWpm,
+            fillerWordCount: result.audioMetrics?.fillerCount,
+            timestamp: new Date()
+          }]);
+        }
+
         if (!result.nextQuestionText) {
           liveSocketRef.current?.close();
           liveSocketRef.current = null;
@@ -1709,12 +1742,28 @@ export const MockInterviewRoom: React.FC = () => {
         </div>
       )}
 
-      <WhisperSettingsModal 
+      <WhisperSettingsModal
         isOpen={showWhisperModal}
         onClose={() => setShowWhisperModal(false)}
         onKeyUpdated={(hasKey) => setHasWhisperKey(hasKey)}
         onVoiceUpdated={(voice) => setSelectedVoice(voice)}
       />
+
+      {/* Testing Sidebar (Sandbox Mode) */}
+      {isSandboxMode && (
+        <TestingSidebar
+          isOpen={testingSidebarOpen}
+          onToggle={() => setTestingSidebarOpen(!testingSidebarOpen)}
+          turnHistory={turnHistory}
+          timeRemaining={sessionTimeLeft}
+          totalTime={SANDBOX_DURATION}
+          onTimeUp={() => {
+            if (!timeUpRef.current && hasSessionStarted) {
+              handleTimeUp();
+            }
+          }}
+        />
+      )}
 
     </div>
   );
