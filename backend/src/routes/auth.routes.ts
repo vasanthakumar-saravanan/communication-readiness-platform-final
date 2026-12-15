@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { env } from '../config/env';
 import { db } from '../shared/db/pool';
 import { authenticate, AuthRequest, accountBlock } from '../middleware/authenticate';
+import { authRateLimiter, registrationRateLimiter } from '../middleware/rateLimiter';
 import { AppError } from '../shared/errors/AppError';
 import { sendSuccess, sendError } from '../shared/helpers/response';
 import { eventBus } from '../shared/events/eventBus';
@@ -14,6 +15,7 @@ import { UserRole } from '../shared/types/roles';
 import { AuthUser } from '../shared/types/auth';
 import { lockedForSeconds, recordFailure, clearFailures } from '../shared/security/loginThrottle';
 import { emailConfigured, sendPasswordResetCode } from '../services/emailService';
+import { logger } from '../shared/logger/logger';
 import crypto from 'crypto';
 
 export const authRouter = Router();
@@ -92,7 +94,7 @@ async function independentBatch(client: PoolClient): Promise<BatchPlacement> {
   return { id: batch[0].id, program_id: prog[0].id, institution_id: inst[0].id };
 }
 
-authRouter.post('/register', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/register', registrationRateLimiter, async (req: Request, res: Response): Promise<void> => {
   const ip = req.ip ?? 'unknown';
 
   // Rate limit: Check if IP is locked
@@ -207,7 +209,7 @@ const registerCandidateSchema = z.object({
   rollNumber: z.string().optional(),
 });
 
-authRouter.post('/register-candidate', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/register-candidate', registrationRateLimiter, async (req: Request, res: Response): Promise<void> => {
   const ip = req.ip ?? 'unknown';
 
   // Rate limit: Check if IP is locked
@@ -387,7 +389,7 @@ const registerInstitutionSchema = z.object({
   contactPhone: z.string().optional().nullable(),
 });
 
-authRouter.post('/register-institution', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/register-institution', registrationRateLimiter, async (req: Request, res: Response): Promise<void> => {
   const ip = req.ip ?? 'unknown';
 
   // Rate limit: Check if IP is locked
@@ -518,7 +520,7 @@ const loginSchema = z.object({
   password: z.string().min(1),
 });
 
-authRouter.post('/login', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/login', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
     sendError(res, new AppError(422, 'Validation failed', 'VALIDATION_ERROR'));
@@ -640,7 +642,7 @@ const forgotSchema = z.object({
   email: z.string().trim().email('Enter a valid email address').transform(s => s.toLowerCase()),
 });
 
-authRouter.post('/forgot-password', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/forgot-password', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const parsed = forgotSchema.safeParse(req.body);
     if (!parsed.success) throw new AppError(422, firstIssue(parsed.error), 'VALIDATION_ERROR');
@@ -699,7 +701,11 @@ authRouter.post('/forgot-password', async (req: Request, res: Response): Promise
     try {
       await sendPasswordResetCode({ to: email, name: user.name, code, minutes: RESET_CODE_MINUTES });
     } catch (mailErr) {
-      console.error('[auth] password reset email failed:', (mailErr as Error).message);
+      logger.error('Password reset email failed', {
+        requestId: req.requestId,
+        email,
+        error: (mailErr as Error).message,
+      });
       throw new AppError(502, 'The reset email could not be sent. Please try again in a few minutes.', 'EMAIL_FAILED');
     }
     sendSuccess(res, sent);
@@ -718,7 +724,7 @@ const resetSchema = z.object({
   newPassword: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
-authRouter.post('/reset-password', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/reset-password', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const parsed = resetSchema.safeParse(req.body);
     if (!parsed.success) throw new AppError(422, firstIssue(parsed.error), 'VALIDATION_ERROR');
@@ -812,7 +818,7 @@ const setPasswordSchema = z.object({
   newPassword: z.string().min(8, 'Password must be at least 8 characters'),
 });
 
-authRouter.post('/set-password', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/set-password', authRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const parsed = setPasswordSchema.safeParse(req.body);
     if (!parsed.success) throw new AppError(422, firstIssue(parsed.error), 'VALIDATION_ERROR');
@@ -926,7 +932,7 @@ const acceptInviteSchema = z.object({
   password: z.string().min(8, 'Password must be at least 8 characters')
 });
 
-authRouter.post('/accept-invite', async (req: Request, res: Response): Promise<void> => {
+authRouter.post('/accept-invite', registrationRateLimiter, async (req: Request, res: Response): Promise<void> => {
   const parsed = acceptInviteSchema.safeParse(req.body);
   if (!parsed.success) {
     sendError(res, new AppError(422, 'Validation failed', 'VALIDATION_ERROR'));

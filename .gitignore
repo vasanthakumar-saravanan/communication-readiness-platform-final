@@ -66,3 +66,6 @@ AUDIT_REPORT_*.md
 *.xlsx
 *.xls
 *.csv
+
+sandbox-assets/
+SANDBOX_INTERVIEW_TEST.md
