@@ -1,10 +1,13 @@
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 
 /**
  * Rate Limiter Middleware
  * Prevents brute-force attacks and API abuse on public endpoints
  *
  * BE-004: Rate limiting implementation from V2.0 backlog
+ *
+ * Fixed: Using named import to avoid deprecation warnings
+ * Default keyGenerator now properly handles req.ip with IPv6 support
  */
 
 // Strict rate limiter for authentication attempts (login, password reset)
@@ -17,10 +20,6 @@ export const authRateLimiter = rateLimit({
   },
   standardHeaders: true, // Return rate limit info in `RateLimit-*` headers
   legacyHeaders: false, // Disable `X-RateLimit-*` headers
-  // Use IP address for rate limiting
-  keyGenerator: (req) => {
-    return req.ip || req.socket.remoteAddress || 'unknown';
-  },
   // Skip successful requests - only count failures
   skipSuccessfulRequests: true,
   handler: (req, res) => {
@@ -42,9 +41,6 @@ export const registrationRateLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    return req.ip || req.socket.remoteAddress || 'unknown';
-  },
   handler: (req, res) => {
     res.status(429).json({
       success: false,
@@ -64,9 +60,6 @@ export const apiRateLimiter = rateLimit({
   },
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: (req) => {
-    return req.ip || req.socket.remoteAddress || 'unknown';
-  },
   handler: (req, res) => {
     res.status(429).json({
       success: false,
@@ -81,8 +74,5 @@ export const healthRateLimiter = rateLimit({
   windowMs: 1 * 60 * 1000, // 1 minute
   max: 60, // 60 requests per minute
   standardHeaders: true,
-  legacyHeaders: false,
-  keyGenerator: (req) => {
-    return req.ip || req.socket.remoteAddress || 'unknown';
-  }
+  legacyHeaders: false
 });
