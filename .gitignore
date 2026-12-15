@@ -67,5 +67,7 @@ AUDIT_REPORT_*.md
 *.xls
 *.csv
 
-sandbox-assets/
-SANDBOX_INTERVIEW_TEST.md
+# Sandbox testing (temporary files, scripts, test data)
+.sandbox/
+*.sandbox.md
+sandbox_test_screenshot_*.png

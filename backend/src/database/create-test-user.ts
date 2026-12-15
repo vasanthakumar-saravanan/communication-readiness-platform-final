@@ -49,7 +49,11 @@ async function main(): Promise<void> {
 
   const passwordHash = await bcrypt.hash(password, 10);
 
-  const client = new Client(pgConnectionConfig(process.env.DATABASE_URL ?? ''));
+  const client = new Client({
+    ...pgConnectionConfig(process.env.DATABASE_URL ?? ''),
+    // SSL required for Supabase connection pooler
+    ssl: { rejectUnauthorized: false }
+  });
   await client.connect();
 
   try {
