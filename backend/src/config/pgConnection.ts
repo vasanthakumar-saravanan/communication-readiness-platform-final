@@ -10,6 +10,7 @@
  */
 
 const HOSTED_RE = /(supabase\.co|supabase\.com|rds\.amazonaws\.com|neon\.tech)$/i;
+const LOCALHOST_RE = /^(localhost|127\.0\.0\.1|::1)$/i;
 const UNVERIFIED_MODES = new Set(['require', 'verify-ca', 'no-verify']);
 
 export interface PgConnectionConfig {
@@ -24,6 +25,13 @@ export function pgConnectionConfig(connectionString: string): PgConnectionConfig
   } catch {
     return { connectionString };
   }
+
+  // Localhost connections never use SSL
+  if (LOCALHOST_RE.test(url.hostname)) {
+    url.searchParams.delete('sslmode');
+    return { connectionString: url.toString() };
+  }
+
   const sslmode = url.searchParams.get('sslmode')?.toLowerCase() ?? null;
   if (sslmode === 'verify-full') return { connectionString };
 

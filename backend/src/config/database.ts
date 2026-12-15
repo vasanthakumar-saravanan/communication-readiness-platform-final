@@ -8,12 +8,11 @@ import { logger } from '../shared/logger/logger';
 export const db = new Pool({
   ...pgConnectionConfig(env.DATABASE_URL),
   max: env.DB_POOL_MAX,
-  idleTimeoutMillis: 10_000, // Reduce from 30s to 10s to match Supabase pooler
-  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: 10_000,
+  connectionTimeoutMillis: 20_000,
   keepAlive: true,
   keepAliveInitialDelayMillis: 10_000,
 });
-
 db.on('connect', () => {
   if (env.NODE_ENV === 'development') {
     logger.debug('Database pool connected');
