@@ -1,5 +1,5 @@
 import { Client } from 'pg';
-import { pgConnectionConfig } from '../../config/pgConnection';
+import { pgConnectionConfig } from '../config/pgConnection';
 
 async function checkReports() {
   const client = new Client(pgConnectionConfig(process.env.DATABASE_URL ?? ''));
