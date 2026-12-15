@@ -1074,12 +1074,20 @@ export const MockInterviewRoom: React.FC = () => {
     setSilenceCountdown(null);
     setShowQuestionText(false);
 
+    // Text test mode: skip TTS, show question immediately for typed answers
+    if (isTextTestMode) {
+      setIsSpeakingQuestion(false);
+      isSpeakingRef.current = false;
+      // Don't start recording - user will type instead
+      return;
+    }
+
     if (isMuted) {
       startRecording();
     } else {
       speakQuestion(currentQ.questionText);
     }
-  }, [currentQ?.id, currentQ?.questionText, hasSessionStarted, isMuted]);
+  }, [currentQ?.id, currentQ?.questionText, hasSessionStarted, isMuted, isTextTestMode]);
 
   const handleStartSession = async () => {
     // The session API call (startInterview) navigates here before its response arrives.
@@ -1093,13 +1101,18 @@ export const MockInterviewRoom: React.FC = () => {
     try {
       requestFullscreen();
       setDrawerOpen(false);
-      await initMicrophoneStream();
+      // Text test mode: skip microphone initialization (we'll type instead)
+      if (!isTextTestMode) {
+        await initMicrophoneStream();
+      }
       const socket = new LiveInterviewSocket(interviewState.sessionId, localStorage.getItem('auth_token'));
       await socket.connect();
       liveSocketRef.current = socket;
-      clientSttRef.current = socket.sttMode === 'client';
+      // Text test mode always uses client-side "transcription" (typed text)
+      clientSttRef.current = isTextTestMode || socket.sttMode === 'client';
       const browserCanTranscribe = Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
-      if (clientSttRef.current && !browserCanTranscribe) {
+      // Skip browser transcription check in text mode (we'll type instead)
+      if (clientSttRef.current && !browserCanTranscribe && !isTextTestMode) {
         socket.close();
         liveSocketRef.current = null;
         throw new Error('This browser cannot transcribe speech. Please open the interview in Google Chrome or Microsoft Edge.');
