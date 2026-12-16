@@ -893,6 +893,64 @@ authRouter.get('/me', authenticate, async (req: AuthRequest, res: Response): Pro
     sendSuccess(res, {
       user: { id: req.user!.id, name: req.user!.name, email: req.user!.email, role: req.user!.role },
       studentId,
+      mustChangePassword: req.user!.mustChangePassword || false,
+    });
+  } catch (err) {
+    sendError(res, err);
+  }
+});
+
+// ── POST /api/auth/change-password ─────────────────────────────────────────────
+// Change password (required for users with must_change_password = TRUE)
+// This endpoint is accessible even when must_change_password is set
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required'),
+  newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+});
+
+authRouter.post('/change-password', authenticate, async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
+      throw new AppError(422, parsed.error.errors[0]?.message || 'Validation failed', 'VALIDATION_ERROR');
+    }
+
+    const { currentPassword, newPassword } = parsed.data;
+
+    // Fetch current password hash
+    const { rows } = await db.query<{ password_hash: string; must_change_password: boolean }>(
+      'SELECT password_hash, COALESCE(must_change_password, FALSE) AS must_change_password FROM identity.users WHERE id = $1',
+      [req.user!.id]
+    );
+
+    if (rows.length === 0) {
+      throw new AppError(404, 'User not found', 'USER_NOT_FOUND');
+    }
+
+    // Verify current password
+    const isValidPassword = await bcrypt.compare(currentPassword, rows[0].password_hash);
+    if (!isValidPassword) {
+      throw new AppError(401, 'Current password is incorrect', 'INVALID_PASSWORD');
+    }
+
+    // Hash new password
+    const newPasswordHash = await bcrypt.hash(newPassword, 10);
+
+    // Update password and clear must_change_password flag
+    await db.query(
+      `UPDATE identity.users
+       SET password_hash = $1,
+           must_change_password = FALSE,
+           password_changed_at = now(),
+           updated_at = now()
+       WHERE id = $2`,
+      [newPasswordHash, req.user!.id]
+    );
+
+    sendSuccess(res, {
+      message: 'Password changed successfully',
+      mustChangePassword: false,
     });
   } catch (err) {
     sendError(res, err);

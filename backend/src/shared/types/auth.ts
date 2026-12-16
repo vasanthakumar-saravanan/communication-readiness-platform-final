@@ -7,6 +7,7 @@ export interface AuthUser {
   name: string;
   tokenVersion: number;  // compared to DB on every request — revocation mechanism
   institutionId?: string | null;
+  mustChangePassword?: boolean; // TRUE if user must change password on next login
 }
 
 export interface JWTPayload extends AuthUser {

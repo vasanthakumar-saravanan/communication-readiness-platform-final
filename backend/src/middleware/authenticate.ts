@@ -33,8 +33,14 @@ export async function verifyAccessToken(token: string): Promise<JWTPayload> {
   }
 
   // DB check: token_version must match — catches revoked tokens after logout
-  const { rows } = await db.query<{ token_version: number; status: string; is_active: boolean; institution_id: string | null }>(
-    'SELECT token_version, status, is_active, institution_id FROM identity.users WHERE id = $1',
+  const { rows } = await db.query<{
+    token_version: number;
+    status: string;
+    is_active: boolean;
+    institution_id: string | null;
+    must_change_password: boolean;
+  }>(
+    'SELECT token_version, status, is_active, institution_id, COALESCE(must_change_password, FALSE) AS must_change_password FROM identity.users WHERE id = $1',
     [decoded.id]
   );
   if (rows.length === 0) {
@@ -46,7 +52,11 @@ export async function verifyAccessToken(token: string): Promise<JWTPayload> {
     throw new AppError(401, 'Token has been revoked', 'TOKEN_REVOKED');
   }
   // The institution comes from the database, so a college change applies immediately
-  return { ...decoded, institutionId: rows[0].institution_id ?? decoded.institutionId ?? null };
+  return {
+    ...decoded,
+    institutionId: rows[0].institution_id ?? decoded.institutionId ?? null,
+    mustChangePassword: rows[0].must_change_password
+  };
 }
 
 export const authenticate = async (
@@ -61,6 +71,20 @@ export const authenticate = async (
     }
 
     req.user = await verifyAccessToken(header.slice(7));
+
+    // Check if user must change password (allow only /api/auth/change-password and /api/auth/me)
+    if (req.user.mustChangePassword &&
+        !req.path.includes('/auth/change-password') &&
+        !req.path.includes('/auth/me')) {
+      res.status(403).json({
+        status: 'error',
+        message: 'Password change required. Please change your password before accessing other features.',
+        code: 'PASSWORD_CHANGE_REQUIRED',
+        mustChangePassword: true
+      });
+      return;
+    }
+
     next();
   } catch (err) {
     if (err instanceof AppError) {

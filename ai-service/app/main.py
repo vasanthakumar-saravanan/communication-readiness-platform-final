@@ -74,7 +74,23 @@ def health() -> dict:
     from app.services.llm_client import get_llm_client
     from app.cache.redis_client import get_redis
     from app.workers.queue import get_job_queue
-    provider  = type(get_llm_client()).__name__
+    import os
+
+    # Get actual provider name from the client's internal provider
+    llm_client = get_llm_client()
+    provider_class_name = llm_client.provider_name  # e.g., "OpenAICompatibleProvider" or "MockProvider"
+
+    # Map class names to user-friendly provider names
+    configured_provider = os.getenv("LLM_PROVIDER", "groq").lower()
+    if "Mock" in provider_class_name:
+        provider = "mock"
+    elif "OpenAICompatible" in provider_class_name:
+        provider = configured_provider  # groq, openai, together, etc.
+    elif "Anthropic" in provider_class_name:
+        provider = "anthropic"
+    else:
+        provider = provider_class_name.lower()
+
     redis_ok  = False
     queue_depth = None
     try:
@@ -92,7 +108,7 @@ def health() -> dict:
         "status": "ok",
         "service": settings.app_name,
         "version": settings.app_version,
-        "llm_provider": provider,
+        "provider": provider,  # Changed from "llm_provider" for consistency
         "redis_cache": "connected" if redis_ok else "disabled",
         "queue_depth": queue_depth,
     }

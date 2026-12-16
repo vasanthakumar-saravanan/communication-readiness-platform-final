@@ -15,7 +15,12 @@
     "create-owner": "tsx src/database/create-platform-owner.ts",
     "create-test-user": "tsx src/database/create-test-user.ts",
     "restore-coins": "tsx src/database/restore-coins.ts",
-    "import:college": "tsx src/database/import-college.ts"
+    "import:college": "tsx src/database/import-college.ts",
+    "import:sjit": "tsx src/database/import-sjit-students.ts",
+    "create:sjit-staff": "tsx src/database/create-sjit-admins-staff.ts",
+    "verify:sjit": "tsx src/database/verify-sjit-import.ts",
+    "test:password-flow": "tsx src/database/test-password-flow.ts",
+    "sync:supabase": "tsx src/database/sync-to-supabase.ts"
   },
   "jest": {
     "preset": "ts-jest",
