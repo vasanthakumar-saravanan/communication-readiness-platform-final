@@ -73,7 +73,6 @@ export const MockInterviewRoom: React.FC = () => {
 
   // Sandbox mode detection
   const isSandboxMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('sandbox') === 'true';
-  const isTextTestMode = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('testmode') === 'text';
   const SANDBOX_DURATION = 180; // 3 minutes in sandbox mode
 
   const [hasSessionStarted, setHasSessionStarted] = useState(false);
@@ -107,7 +106,6 @@ export const MockInterviewRoom: React.FC = () => {
     fillerWordCount?: number;
     timestamp: Date;
   }>>([]);
-  const [textModeAnswer, setTextModeAnswer] = useState('');
   const [showWhisperModal, setShowWhisperModal] = useState(false);
   const [hasWhisperKey, setHasWhisperKey] = useState(() => hasWhisperApiKey());
   const [selectedVoice, setSelectedVoice] = useState<OpenAITTSVoice>(() => getOpenAITTSVoice());
@@ -1074,20 +1072,12 @@ export const MockInterviewRoom: React.FC = () => {
     setSilenceCountdown(null);
     setShowQuestionText(false);
 
-    // Text test mode: skip TTS, show question immediately for typed answers
-    if (isTextTestMode) {
-      setIsSpeakingQuestion(false);
-      isSpeakingRef.current = false;
-      // Don't start recording - user will type instead
-      return;
-    }
-
     if (isMuted) {
       startRecording();
     } else {
       speakQuestion(currentQ.questionText);
     }
-  }, [currentQ?.id, currentQ?.questionText, hasSessionStarted, isMuted, isTextTestMode]);
+  }, [currentQ?.id, currentQ?.questionText, hasSessionStarted, isMuted]);
 
   const handleStartSession = async () => {
     // The session API call (startInterview) navigates here before its response arrives.
@@ -1101,18 +1091,13 @@ export const MockInterviewRoom: React.FC = () => {
     try {
       requestFullscreen();
       setDrawerOpen(false);
-      // Text test mode: skip microphone initialization (we'll type instead)
-      if (!isTextTestMode) {
-        await initMicrophoneStream();
-      }
+      await initMicrophoneStream();
       const socket = new LiveInterviewSocket(interviewState.sessionId, localStorage.getItem('auth_token'));
       await socket.connect();
       liveSocketRef.current = socket;
-      // Text test mode always uses client-side "transcription" (typed text)
-      clientSttRef.current = isTextTestMode || socket.sttMode === 'client';
+      clientSttRef.current = socket.sttMode === 'client';
       const browserCanTranscribe = Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
-      // Skip browser transcription check in text mode (we'll type instead)
-      if (clientSttRef.current && !browserCanTranscribe && !isTextTestMode) {
+      if (clientSttRef.current && !browserCanTranscribe) {
         socket.close();
         liveSocketRef.current = null;
         throw new Error('This browser cannot transcribe speech. Please open the interview in Google Chrome or Microsoft Edge.');
@@ -1142,22 +1127,6 @@ export const MockInterviewRoom: React.FC = () => {
 
   const handleReplayQuestion = () => {
     speakQuestion(currentQ.questionText);
-  };
-
-  // Text mode: submit typed answer (sandbox testing fallback)
-  const handleTextModeSubmit = async () => {
-    if (!textModeAnswer.trim() || isSubmitting) return;
-
-    // Simulate speech input for the text answer
-    latestSpeechRef.current = textModeAnswer.trim();
-    setCurrentSpeechText(textModeAnswer.trim());
-    hasSpokenRef.current = true;
-
-    // Submit the answer through the same flow as voice
-    await handleExecuteSubmit(textModeAnswer.trim());
-
-    // Clear the input
-    setTextModeAnswer('');
   };
 
   const orbState = isSpeakingQuestion 
@@ -1693,70 +1662,6 @@ export const MockInterviewRoom: React.FC = () => {
                 volume={audioVolume}
                 size={380}
               />
-
-              {/* Text Mode Sandbox Testing UI */}
-              {isTextTestMode && hasSessionStarted && currentQ && (
-                <div className="w-full max-w-2xl mt-6 bg-indigo-50 border-2 border-indigo-300 rounded-2xl p-6 shadow-lg animate-in fade-in duration-300">
-                  <div className="flex items-center space-x-2 mb-4">
-                    <MessageSquare className="w-5 h-5 text-indigo-600" />
-                    <h3 className="text-sm font-bold text-indigo-900 uppercase tracking-wide">Text Test Mode</h3>
-                    <span className="px-2 py-0.5 bg-indigo-200 text-indigo-800 text-xs rounded-full font-mono">SANDBOX</span>
-                  </div>
-
-                  {/* Current Question Display */}
-                  <div
-                    data-testid="current-question"
-                    className="bg-white border border-indigo-200 rounded-xl p-4 mb-4"
-                  >
-                    <p className="text-xs text-indigo-600 font-mono uppercase tracking-wider mb-2">Question {questionNumber}:</p>
-                    <p className="text-sm text-neutral-900 leading-relaxed font-medium">
-                      {currentQ.questionText}
-                    </p>
-                  </div>
-
-                  {/* Answer Input */}
-                  <div className="space-y-3">
-                    <textarea
-                      data-testid="answer-input"
-                      value={textModeAnswer}
-                      onChange={(e) => setTextModeAnswer(e.target.value)}
-                      placeholder="Type your answer here (intermediate graduate level)..."
-                      rows={4}
-                      disabled={isSubmitting || isSpeakingQuestion}
-                      className="w-full px-4 py-3 border-2 border-indigo-200 rounded-xl text-sm text-neutral-900 placeholder-neutral-400 focus:outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-100 transition-all disabled:bg-neutral-50 disabled:text-neutral-400"
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && e.ctrlKey) {
-                          handleTextModeSubmit();
-                        }
-                      }}
-                    />
-
-                    <div className="flex items-center justify-between">
-                      <p className="text-xs text-neutral-500">
-                        {textModeAnswer.length} characters • Press Ctrl+Enter to submit
-                      </p>
-                      <button
-                        data-testid="submit-answer"
-                        onClick={handleTextModeSubmit}
-                        disabled={!textModeAnswer.trim() || isSubmitting || isSpeakingQuestion}
-                        className="flex items-center space-x-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition-all shadow-md disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer active:scale-98"
-                      >
-                        {isSubmitting ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Evaluating...</span>
-                          </>
-                        ) : (
-                          <>
-                            <span>Submit Answer</span>
-                            <ChevronRight className="w-4 h-4" />
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
 
               {isTranscribingWithWhisper && (
                 <div className="inline-flex items-center space-x-2 text-xs font-mono text-neutral-700 bg-neutral-100 border border-neutral-200 px-3.5 py-1.5 rounded-full animate-pulse shadow-2xs mt-4">

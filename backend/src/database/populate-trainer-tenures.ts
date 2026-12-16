@@ -73,7 +73,7 @@ async function main() {
       // hope.elite.staff1@sjit.ac.in -> HOPE Elite
       // pep.cybersecurity.trainer1@sjit.ac.in -> Cybersecurity
       let domain = 'General';
-      let programNames = [];
+      let programNames: string[] = [];
 
       if (trainer.email.includes('hope.elite')) {
         domain = 'HOPE Elite';
@@ -94,7 +94,7 @@ async function main() {
             .split(/(?=[A-Z])/)
             .join(' ')
             .replace(/([a-z])([A-Z])/g, '$1 $2')
-            .replace(/^./, str => str.toUpperCase())
+            .replace(/^./, (str: string) => str.toUpperCase())
             .replace('aiml', 'AIML')
             .replace('ccna', 'CCNA')
             .replace('uiux', 'UI/UX')
